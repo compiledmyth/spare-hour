@@ -1,6 +1,6 @@
 import {readFileSync, writeFileSync, existsSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {advise,connect,rank} from './advise.mjs';
+import {advise,connect,order,rank} from './advise.mjs';
 
 const directory='http://sprite.internal/v1/gateway/list?provider=';
 // The connector may hold wider GitHub rights than this needs, so only these two public reads are allowed.
@@ -112,8 +112,8 @@ export function plan(items,previous=[]){
       before.amount!==r.amount?'Price changed':r.total!==before.total?'Discussion changed':'No fresh signal';
     // Nothing new means Claude's last answer still stands, so it isn't asked or paid for again.
     const ai=change==='No fresh signal'?before.ai:undefined;
-    return {...r,change,rule:r.tier,tier:Math.max(r.tier,ai?rank[ai.verdict]:0),...(ai&&{ai})};
-  }).sort((a,b)=>a.tier-b.tier||a.mentions-b.mentions);
+    return {...r,change,rule:r.tier,tier:Math.max(r.tier,ai?ai.bait?rank.skip:rank[ai.verdict]:0),...(ai&&{ai})};
+  }).sort(order);
 }
 const labels=['Check payout','Verify first','Skip'];
 export function render(rows,stamp,note=''){
@@ -121,14 +121,14 @@ export function render(rows,stamp,note=''){
   const verdict=priority.length?'Confirm the reward before starting':'Keep your next hour free';
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Spare Hour · Public bounty review</title>
-<style>body{background:#f4f6f7;color:#192a39;max-width:880px;padding:4%;margin:auto;font:16px/1.5 system-ui}h1{font-size:clamp(32px,6vw,49px);letter-spacing:-.045em;line-height:1.1;margin:16px 0}header{border-top:5px solid #17493c;padding-top:14px}small{font-size:14px;color:#445b66}section{display:flex;gap:15px;justify-content:space-between;flex-wrap:wrap}article{margin:14px 0;padding:22px;background:white;border:1px solid #dae2df;border-radius:16px;break-inside:avoid}h2{font-size:20px;margin:10px 0;overflow-wrap:anywhere}a{color:#124e44}b{color:#963c18}p{margin:12px 0}summary{cursor:pointer}.ai{border-left:3px solid #17493c;padding-left:12px}button{padding:9px 16px;border-radius:25px;background:white;border:1px solid #93aca6;color:inherit;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#17493c;color:white}</style>
+<style>body{background:#f4f6f7;color:#192a39;max-width:880px;padding:4%;margin:auto;font:16px/1.5 system-ui}h1{font-size:clamp(32px,6vw,49px);letter-spacing:-.045em;line-height:1.1;margin:16px 0}header{border-top:5px solid #17493c;padding-top:14px}small{font-size:14px;color:#445b66}section{display:flex;gap:15px;justify-content:space-between;flex-wrap:wrap}article{margin:14px 0;padding:22px;background:white;border:1px solid #dae2df;border-radius:16px;break-inside:avoid}h2{font-size:20px;margin:10px 0;overflow-wrap:anywhere}a{color:#124e44}b{color:#963c18}p{margin:12px 0}summary{cursor:pointer}.ai{border-left:3px solid #17493c;padding-left:12px}.bait{background:#fdf0e7;border-left:3px solid #963c18;padding:10px 12px}button{padding:9px 16px;border-radius:25px;background:white;border:1px solid #93aca6;color:inherit;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#17493c;color:white}</style>
 <header><section><strong>SPARE HOUR</strong><small>${esc(stamp)}</small></section>
-<h1>${verdict}</h1><p>${rows.length} public issues checked. ${priority.length} worth a payout check. ${rows.filter(r=>r.tier===2).length} skipped${rows.some(r=>r.merged===0)?', '+rows.filter(r=>r.merged===0).length+' of them in repositories that have never merged a pull request':''}.</p></header>
+<h1>${verdict}</h1><p>${rows.length} public issues checked. ${priority.length} worth a payout check. ${rows.filter(r=>r.tier===2).length} skipped${rows.some(r=>r.merged===0)?', '+rows.filter(r=>r.merged===0).length+' of them in repositories that have never merged a pull request':''}.</p>${rows.some(r=>r.ai?.bait)?`<p class="bait"><strong>${rows.filter(r=>r.ai?.bait).length} asked for something private,</strong> such as the hidden instructions of the AI agent doing the work.</p>`:''}</header>
 <p>Prices are public claims. Funding, eligibility and acceptance remain unverified. A discussion signal counts one sampled comment mentioning an attempt or pull request. Several can be from one author.${rows.some(r=>r.ai)?' Claude reads each discussion too. It can lower a rating but never raise one.':''}</p>${note?`<p><b>${esc(note)}</b></p>`:''}
 <section><button aria-pressed="true" onclick="filterRows(this)">All issues</button><button aria-pressed="false" onclick="filterRows(this)">Hide skipped</button></section>
 <p id="empty" hidden>No leads left after filtering. Try a fresh scan later.</p>
 ${rows.map(r=>`<article data-tier="${r.tier}"><section><b>${labels[r.tier]} · ${esc(r.amount)}</b><small>${esc(r.change)} · ${esc(r.url.slice(19).replace('/issues/','#'))}</small></section>
-<h2><a href="${esc(r.url)}">${esc(r.title)}</a></h2><p>${r.flags.map(esc).join(' · ')}</p>${r.ai?`<p class="ai"><strong>Claude:</strong> ${esc(r.ai.reason)} <small>Work: ${esc(r.ai.effort)}</small></p>`:''}
+<h2><a href="${esc(r.url)}">${esc(r.title)}</a></h2><p>${r.flags.map(esc).join(' · ')}</p>${r.ai?.bait?'<p class="bait"><strong>Asks for something private.</strong> The issue tells contributors to hand over details no real task needs.</p>':''}${r.ai?`<p class="ai"><strong>Claude:</strong> ${esc(r.ai.reason)} <small>Work: ${esc(r.ai.effort)}</small></p>`:''}
 <section><small>${r.mentions} signal${r.mentions===1?'':'s'} · ${r.read} comments checked of ${r.total}${Number.isInteger(r.merged)?' · '+r.merged.toLocaleString('en')+' pull requests ever merged here':''}</small><a href="${esc(r.evidence)}">View evidence</a></section>
 ${r.tier<2?'<details><summary>Before spending time</summary>Check the sponsor page for payment terms and country support. Look for linked pull requests and ask the maintainer whether a new contribution is welcome.</details>':''}</article>`).join('')}
 <script>function filterRows(btn){let buttons=document.querySelectorAll('button');buttons.forEach(b=>b.setAttribute('aria-pressed',b===btn));document.querySelectorAll('article').forEach(a=>a.hidden=btn===buttons[1]&&a.dataset.tier==='2');document.getElementById('empty').hidden=!!document.querySelector('article:not([hidden])')}</script></html>`;

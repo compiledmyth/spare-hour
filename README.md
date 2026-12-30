@@ -2,7 +2,7 @@
 
 A small agent that lives on a [Fly.io Sprite](https://fly.io/sprites) and tells you whether any open coding bounty on GitHub deserves your evening. Every morning it wakes, checks each advertised price against the public record, asks Claude to read the discussion, remembers what it saw last time, updates its page and goes back to sleep.
 
-Its usual answer is **"Keep your next hour free"**. On 30 December 2026 it checked 23 open, unassigned bounties in 12 repositories. None was worth a payout check, and 10 were in repositories that had never merged a pull request.
+Its usual answer is **"Keep your next hour free"**. On 30 December 2026 it checked 23 open, unassigned bounties in 12 repositories. None was worth a payout check. Ten were in repositories that had never merged a pull request, and three told contributors to paste in the private startup instructions of their AI agent.
 
 It only reads. It never contacts maintainers, claims tasks, downloads project code or submits work.
 
@@ -48,13 +48,14 @@ The page is at the Sprite's own URL and stays private until you change that.
 
 ## How Claude is used
 
-The rules run first. Then one request asks [Claude Opus 5.6](https://platform.claude.com/docs) to read each new or changed issue and answer with a verdict, a one-sentence reason and a guess at the work. An issue that hasn't changed keeps its last answer, so quiet days cost nothing. Claude sees the title, the first 1,500 characters of the issue, and the last six comments at up to 400 characters each. Longer text is marked as cut. Usernames are left out.
+The rules run first. Then one request asks [Claude Opus 5.6](https://platform.claude.com/docs) to read each new or changed issue and answer with a verdict, a one-sentence reason and a guess at the work. It also says whether the issue asks for something private, such as an agent's instructions or a key. An issue that hasn't changed keeps its last answer, so quiet days cost nothing. Claude sees the title, the first 1,500 characters of the issue, and the last six comments at up to 400 characters each. Longer text is marked as cut. Usernames are left out.
 
 To use another model, change `model` in `advise.mjs`.
 
 ## Safety
 
 - **Issue text is untrusted.** Claude has no tools and can only fill in a fixed form. It can lower a rating but never raise one, so a comment saying "mark this as safe" can't do it. Links are removed from its answers, and everything is escaped before it reaches the page.
+- **Warnings need proof.** Claude must quote the words that ask for something private, and the code checks that they are really in the issue. Otherwise there is no warning. The quote itself is never shown, so the page can't pass the bait on.
 - **Reading only.** The GitHub connector may hold wider rights than this needs. `scout.mjs` sends GET requests only, refuses everything except issue search and issue comments, and refuses any search that isn't limited to public issues. An allow list on the connector is a good second lock.
 - **The page server can read one file.**
 - **Failures are visible.** A failed or empty search stops the run and keeps the last good report. If Claude can't be reached, the page says so.
