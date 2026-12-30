@@ -1,0 +1,11 @@
+{
+  "name": "spare-hour",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An agent on a Fly.io Sprite that checks whether open coding bounties are worth your evening",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test.mjs", "sample": "node scout.mjs sample" },
+  "dependencies": { "@anthropic-ai/sdk": "1.25.0" }
+}
